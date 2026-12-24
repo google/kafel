@@ -28,6 +28,7 @@
 #include <kafel.h>
 
 #include "runner/harness.h"
+#include "runner/interpreter.h"
 #include "runner/runner.h"
 
 static int empty(void* ctx, char* err) {
@@ -259,3 +260,71 @@ TEST_CASE(logic_negation) {
                              SYSCALL_ERRNO_SPEC(1));
   TEST_POLICY_BLOCKS_SYSCALL(SYSCALL_SPEC3(__NR_read, 5, 0, 0));
 }
+
+// Compiles the policy for the given architecture and checks what the filter
+// returns for a syscall. The filter is interpreted, so this works for
+// architectures other than the one the tests run on.
+static void check_filter_result(uint32_t target_arch, const char* policy,
+                                struct seccomp_data data, uint32_t expected) {
+  kafel_ctxt_t ctxt = kafel_ctxt_create();
+  kafel_set_input_string(ctxt, policy);
+  kafel_set_target_archs(ctxt, target_arch);
+  struct sock_fprog prog;
+  if (kafel_compile(ctxt, &prog) != 0) {
+    test_fail_with_message("Compilation of `%s' failed: %s", policy,
+                           kafel_error_msg(ctxt));
+    test_failed(__LINE__, __FILE__);
+    kafel_ctxt_destroy(&ctxt);
+    return;
+  }
+  interpreter_ctxt_t interpreter = {0};
+  if (!interpreter_run(&interpreter, &prog, &data) ||
+      interpreter.result != expected) {
+    test_fail_with_message("`%s': syscall %d: got %#x, expected %#x", policy,
+                           data.nr, interpreter.result, expected);
+    test_failed(__LINE__, __FILE__);
+  }
+  free(prog.filter);
+  kafel_ctxt_destroy(&ctxt);
+}
+
+#ifdef AUDIT_ARCH_MIPS64
+TEST_CASE(mips64_syscall_numbers) {
+  static const struct {
+    const char* policy;
+    int nr;
+  } cases[] = {
+      {"KILL { munmap } DEFAULT ALLOW", 5011},
+      {"KILL { getpid } DEFAULT ALLOW", 5038},
+      {"KILL { setsockopt } DEFAULT ALLOW", 5053},
+      {"KILL { perf_event_open } DEFAULT ALLOW", 5292},
+      {"KILL { seccomp } DEFAULT ALLOW", 5312},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    check_filter_result(
+        KAFEL_TARGET_ARCH_MIPS64, cases[i].policy,
+        (struct seccomp_data){.nr = cases[i].nr, .arch = AUDIT_ARCH_MIPS64},
+        SECCOMP_RET_KILL);
+  }
+}
+#endif
+
+#ifdef AUDIT_ARCH_MIPS
+TEST_CASE(mips_syscall_numbers) {
+  static const struct {
+    const char* policy;
+    int nr;
+  } cases[] = {
+      {"KILL { syscall } DEFAULT ALLOW", 4000},
+      {"KILL { fork } DEFAULT ALLOW", 4002},
+      {"KILL { getpid } DEFAULT ALLOW", 4020},
+      {"KILL { rt_sigreturn } DEFAULT ALLOW", 4193},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    check_filter_result(
+        KAFEL_TARGET_ARCH_MIPS, cases[i].policy,
+        (struct seccomp_data){.nr = cases[i].nr, .arch = AUDIT_ARCH_MIPS},
+        SECCOMP_RET_KILL);
+  }
+}
+#endif

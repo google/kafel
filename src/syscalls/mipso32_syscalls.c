@@ -103,7 +103,6 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"uattr", 4},
          [ARG_2] = {"size", 4},
      }},
-    {"breakpoint", 983041, {}},
     {"brk",
      4045,
      {
@@ -444,7 +443,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_0] = {"fd", 4},
          [ARG_1] = {"cmd", 4},
      }},
-    {"fork", 2, {}},
+    {"fork", 4002, {}},
     {"fremovexattr",
      4235,
      {
@@ -548,12 +547,9 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"dirent", 4},
          [ARG_2] = {"count", 4},
      }},
-    {"getegid", 202, {}},
-    {"getegid16", 50, {}},
-    {"geteuid", 201, {}},
-    {"geteuid16", 49, {}},
-    {"getgid", 200, {}},
-    {"getgid16", 47, {}},
+    {"getegid", 4050, {}},
+    {"geteuid", 4049, {}},
+    {"getgid", 4047, {}},
     {"getgroups",
      4080,
      {
@@ -594,9 +590,9 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
      {
          [ARG_0] = {"pid", 4},
      }},
-    {"getpgrp", 65, {}},
-    {"getpid", 20, {}},
-    {"getppid", 64, {}},
+    {"getpgrp", 4065, {}},
+    {"getpid", 4020, {}},
+    {"getppid", 4064, {}},
     {"getpriority",
      4096,
      {
@@ -680,15 +676,14 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_3] = {"optval", 4},
          [ARG_4] = {"optlen", 4},
      }},
-    {"gettid", 224, {}},
+    {"gettid", 4222, {}},
     {"gettimeofday",
      4078,
      {
          [ARG_0] = {"tv", 4},
          [ARG_1] = {"tz", 4},
      }},
-    {"getuid", 199, {}},
-    {"getuid16", 24, {}},
+    {"getuid", 4024, {}},
     {"getxattr",
      4227,
      {
@@ -711,7 +706,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"pathname", 4},
          [ARG_2] = {"mask", 4},
      }},
-    {"inotify_init", 316, {}},
+    {"inotify_init", 4284, {}},
     {"inotify_init1",
      4329,
      {
@@ -1147,7 +1142,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_0] = {"start", 4},
          [ARG_1] = {"len", 4},
      }},
-    {"munlockall", 153, {}},
+    {"munlockall", 4157, {}},
     {"munmap",
      4091,
      {
@@ -1252,7 +1247,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"handle", 4},
          [ARG_2] = {"flags", 4},
      }},
-    {"pause", 29, {}},
+    {"pause", 4029, {}},
     /*
         {"pciconfig_iobase",
          TEMPLATE_NUM,
@@ -1572,7 +1567,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_2] = {"_callout_info", 4},
          [ARG_3] = {"destringid", 4},
      }},
-    {"restart_syscall", 0, {}},
+    {"restart_syscall", 4253, {}},
     {"rmdir",
      4040,
      {
@@ -1607,7 +1602,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"sig", 4},
          [ARG_2] = {"uinfo", 4},
      }},
-    {"rt_sigreturn", 173, {}},
+    {"rt_sigreturn", 4193, {}},
     {"rt_sigsuspend",
      4199,
      {
@@ -1699,7 +1694,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"policy", 4},
          [ARG_2] = {"param", 4},
      }},
-    {"sched_yield", 158, {}},
+    {"sched_yield", 4162, {}},
     {"seccomp",
      4352,
      {
@@ -1958,7 +1953,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_0] = {"head", 4},
          [ARG_1] = {"len", 4},
      }},
-    {"setsid", 66, {}},
+    {"setsid", 4066, {}},
     {"setsockopt",
      4181,
      {
@@ -2084,7 +2079,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"nset", 4},
          [ARG_2] = {"oset", 4},
      }},
-    {"sigreturn", 119, {}},
+    {"sigreturn", 4119, {}},
     {"sigsuspend",
      4072,
      {
@@ -2171,7 +2166,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_1] = {"newdfd", 4},
          [ARG_2] = {"newname", 4},
      }},
-    {"sync", 36, {}},
+    {"sync", 4036, {}},
     /*
         {"sync_file_range2",
          TEMPLATE_NUM,
@@ -2185,7 +2180,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
      {
          [ARG_0] = {"fd", 4},
      }},
-    {"syscall", 113, {}},  // obsolete, no longer available for EABI
+    {"syscall", 4000, {}},  // obsolete, no longer available for EABI
                            /*
                                {"sysctl",
                                 TEMPLATE_NUM,
@@ -2344,8 +2339,6 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
      {
          [ARG_0] = {"flags", 4},
      }},
-    {"usr26", 983043, {}},
-    {"usr32", 983044, {}},
     {"ustat",
      4062,
      {
@@ -2372,8 +2365,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_0] = {"filename", 4},
          [ARG_1] = {"utimes", 4},
      }},
-    {"vfork", 190, {}},
-    {"vhangup", 111, {}},
+    {"vhangup", 4111, {}},
     {"vmsplice",
      4307,
      {
@@ -2382,7 +2374,7 @@ const struct syscall_descriptor mipso32_syscall_list[] = {
          [ARG_2] = {"nr_segs", 4},
          [ARG_3] = {"flags", 4},
      }},
-    {"vserver", 313, {}},  // unimplemented system call
+    {"vserver", 4277, {}},  // unimplemented system call
     {"wait4",
      4114,
      {
