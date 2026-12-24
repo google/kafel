@@ -28,6 +28,7 @@
 #include <kafel.h>
 
 #include "runner/harness.h"
+#include "runner/interpreter.h"
 #include "runner/runner.h"
 
 static int empty(void* ctx, char* err) {
@@ -258,4 +259,124 @@ TEST_CASE(logic_negation) {
   TEST_POLICY_ALLOWS_SYSCALL(SYSCALL_SPEC3(__NR_read, 4, 0, 0),
                              SYSCALL_ERRNO_SPEC(1));
   TEST_POLICY_BLOCKS_SYSCALL(SYSCALL_SPEC3(__NR_read, 5, 0, 0));
+}
+
+// Compiles the policy for the given architecture and checks what the filter
+// returns for a syscall. The filter is interpreted, so this works for
+// architectures other than the one the tests run on.
+static void check_filter_result(uint32_t target_arch, const char* policy,
+                                struct seccomp_data data, uint32_t expected) {
+  kafel_ctxt_t ctxt = kafel_ctxt_create();
+  kafel_set_input_string(ctxt, policy);
+  kafel_set_target_archs(ctxt, target_arch);
+  struct sock_fprog prog;
+  if (kafel_compile(ctxt, &prog) != 0) {
+    test_fail_with_message("Compilation of `%s' failed: %s", policy,
+                           kafel_error_msg(ctxt));
+    test_failed(__LINE__, __FILE__);
+    kafel_ctxt_destroy(&ctxt);
+    return;
+  }
+  interpreter_ctxt_t interpreter = {0};
+  if (!interpreter_run(&interpreter, &prog, &data) ||
+      interpreter.result != expected) {
+    test_fail_with_message("`%s': syscall %d: got %#x, expected %#x", policy,
+                           data.nr, interpreter.result, expected);
+    test_failed(__LINE__, __FILE__);
+  }
+  free(prog.filter);
+  kafel_ctxt_destroy(&ctxt);
+}
+
+#ifdef AUDIT_ARCH_MIPS64
+TEST_CASE(mips64_syscall_numbers) {
+  static const struct {
+    const char* policy;
+    int nr;
+  } cases[] = {
+      {"KILL { munmap } DEFAULT ALLOW", 5011},
+      {"KILL { getpid } DEFAULT ALLOW", 5038},
+      {"KILL { setsockopt } DEFAULT ALLOW", 5053},
+      {"KILL { perf_event_open } DEFAULT ALLOW", 5292},
+      {"KILL { seccomp } DEFAULT ALLOW", 5312},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    check_filter_result(
+        KAFEL_TARGET_ARCH_MIPS64, cases[i].policy,
+        (struct seccomp_data){.nr = cases[i].nr, .arch = AUDIT_ARCH_MIPS64},
+        SECCOMP_RET_KILL);
+  }
+}
+#endif
+
+#ifdef AUDIT_ARCH_MIPS
+TEST_CASE(mips_syscall_numbers) {
+  static const struct {
+    const char* policy;
+    int nr;
+  } cases[] = {
+      {"KILL { syscall } DEFAULT ALLOW", 4000},
+      {"KILL { fork } DEFAULT ALLOW", 4002},
+      {"KILL { getpid } DEFAULT ALLOW", 4020},
+      {"KILL { rt_sigreturn } DEFAULT ALLOW", 4193},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    check_filter_result(
+        KAFEL_TARGET_ARCH_MIPS, cases[i].policy,
+        (struct seccomp_data){.nr = cases[i].nr, .arch = AUDIT_ARCH_MIPS},
+        SECCOMP_RET_KILL);
+  }
+}
+#endif
+
+// The arguments have to be at the position and of the size the kernel uses.
+TEST_CASE(recent_syscalls_args) {
+  static const struct {
+    uint32_t target_arch;
+    uint32_t audit_arch;
+  } archs[] = {
+#ifdef AUDIT_ARCH_X86_64
+      {KAFEL_TARGET_ARCH_X86_64, AUDIT_ARCH_X86_64},
+#endif
+#ifdef AUDIT_ARCH_AARCH64
+      {KAFEL_TARGET_ARCH_AARCH64, AUDIT_ARCH_AARCH64},
+#endif
+#ifdef AUDIT_ARCH_RISCV64
+      {KAFEL_TARGET_ARCH_RISCV64, AUDIT_ARCH_RISCV64},
+#endif
+#ifdef AUDIT_ARCH_M68K
+      {KAFEL_TARGET_ARCH_M68K, AUDIT_ARCH_M68K},
+#endif
+  };
+  static const struct {
+    const char* policy;
+    int nr;
+    int arg;
+  } cases[] = {
+      {"KILL { futex_wake { flags == 7 } } DEFAULT ALLOW", 454, 3},
+      {"KILL { futex_wait { flags == 7 } } DEFAULT ALLOW", 455, 3},
+      {"KILL { futex_requeue { flags == 7 } } DEFAULT ALLOW", 456, 1},
+      {"KILL { statmount { flags == 7 } } DEFAULT ALLOW", 457, 3},
+      {"KILL { listmount { flags == 7 } } DEFAULT ALLOW", 458, 3},
+      {"KILL { setxattrat { name == 7 } } DEFAULT ALLOW", 463, 3},
+      {"KILL { getxattrat { name == 7 } } DEFAULT ALLOW", 464, 3},
+      {"KILL { listxattrat { list == 7 } } DEFAULT ALLOW", 465, 3},
+      {"KILL { removexattrat { name == 7 } } DEFAULT ALLOW", 466, 3},
+      {"KILL { file_getattr { at_flags == 7 } } DEFAULT ALLOW", 468, 4},
+      {"KILL { file_setattr { at_flags == 7 } } DEFAULT ALLOW", 469, 4},
+  };
+  for (size_t i = 0; i < sizeof(archs) / sizeof(archs[0]); ++i) {
+    for (size_t j = 0; j < sizeof(cases) / sizeof(cases[0]); ++j) {
+      struct seccomp_data data = {.nr = cases[j].nr,
+                                  .arch = archs[i].audit_arch};
+      check_filter_result(archs[i].target_arch, cases[j].policy, data,
+                          SECCOMP_RET_ALLOW);
+      // m68k is big-endian, but its arguments are 32-bit values that are
+      // zero-extended to 64 bits, i.e. the value is in the second word.
+      bool big_endian = (archs[i].audit_arch & __AUDIT_ARCH_LE) == 0;
+      data.args[cases[j].arg] = big_endian ? 7ULL << 32 : 7;
+      check_filter_result(archs[i].target_arch, cases[j].policy, data,
+                          SECCOMP_RET_KILL);
+    }
+  }
 }
