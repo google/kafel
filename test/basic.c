@@ -328,3 +328,55 @@ TEST_CASE(mips_syscall_numbers) {
   }
 }
 #endif
+
+// The arguments have to be at the position and of the size the kernel uses.
+TEST_CASE(recent_syscalls_args) {
+  static const struct {
+    uint32_t target_arch;
+    uint32_t audit_arch;
+  } archs[] = {
+#ifdef AUDIT_ARCH_X86_64
+      {KAFEL_TARGET_ARCH_X86_64, AUDIT_ARCH_X86_64},
+#endif
+#ifdef AUDIT_ARCH_AARCH64
+      {KAFEL_TARGET_ARCH_AARCH64, AUDIT_ARCH_AARCH64},
+#endif
+#ifdef AUDIT_ARCH_RISCV64
+      {KAFEL_TARGET_ARCH_RISCV64, AUDIT_ARCH_RISCV64},
+#endif
+#ifdef AUDIT_ARCH_M68K
+      {KAFEL_TARGET_ARCH_M68K, AUDIT_ARCH_M68K},
+#endif
+  };
+  static const struct {
+    const char* policy;
+    int nr;
+    int arg;
+  } cases[] = {
+      {"KILL { futex_wake { flags == 7 } } DEFAULT ALLOW", 454, 3},
+      {"KILL { futex_wait { flags == 7 } } DEFAULT ALLOW", 455, 3},
+      {"KILL { futex_requeue { flags == 7 } } DEFAULT ALLOW", 456, 1},
+      {"KILL { statmount { flags == 7 } } DEFAULT ALLOW", 457, 3},
+      {"KILL { listmount { flags == 7 } } DEFAULT ALLOW", 458, 3},
+      {"KILL { setxattrat { name == 7 } } DEFAULT ALLOW", 463, 3},
+      {"KILL { getxattrat { name == 7 } } DEFAULT ALLOW", 464, 3},
+      {"KILL { listxattrat { list == 7 } } DEFAULT ALLOW", 465, 3},
+      {"KILL { removexattrat { name == 7 } } DEFAULT ALLOW", 466, 3},
+      {"KILL { file_getattr { at_flags == 7 } } DEFAULT ALLOW", 468, 4},
+      {"KILL { file_setattr { at_flags == 7 } } DEFAULT ALLOW", 469, 4},
+  };
+  for (size_t i = 0; i < sizeof(archs) / sizeof(archs[0]); ++i) {
+    for (size_t j = 0; j < sizeof(cases) / sizeof(cases[0]); ++j) {
+      struct seccomp_data data = {.nr = cases[j].nr,
+                                  .arch = archs[i].audit_arch};
+      check_filter_result(archs[i].target_arch, cases[j].policy, data,
+                          SECCOMP_RET_ALLOW);
+      // m68k is big-endian, but its arguments are 32-bit values that are
+      // zero-extended to 64 bits, i.e. the value is in the second word.
+      bool big_endian = (archs[i].audit_arch & __AUDIT_ARCH_LE) == 0;
+      data.args[cases[j].arg] = big_endian ? 7ULL << 32 : 7;
+      check_filter_result(archs[i].target_arch, cases[j].policy, data,
+                          SECCOMP_RET_KILL);
+    }
+  }
+}
