@@ -19,8 +19,10 @@
 */
 
 #include <inttypes.h>
+#include <kafel.h>
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "runner/harness.h"
@@ -176,4 +178,57 @@ TEST_CASE(broken_max_instructions) {
   *p++ = '}';
   *p++ = '\0';
   TEST_COMPILE_ERROR(policy_buf);
+}
+
+TEST_CASE(broken_long_error_message) {
+  char long_id[301];
+  memset(long_id, 'a', 300);
+  long_id[300] = '\0';
+
+  char policy_buf[512];
+  snprintf(policy_buf, sizeof(policy_buf), "ALLOW { %s }", long_id);
+
+  kafel_ctxt_t ctxt = kafel_ctxt_create();
+  kafel_set_input_string(ctxt, policy_buf);
+  struct sock_fprog prog = {0};
+  int rv = kafel_compile(ctxt, &prog);
+  if (prog.filter != NULL) {
+    free(prog.filter);
+  }
+  const char* err = kafel_error_msg(ctxt);
+  if (rv == 0 || err == NULL || strstr(err, long_id) == NULL) {
+    kafel_ctxt_destroy(&ctxt);
+    test_fail_with_message("Expected full long error message (rv=%d, err=%s)",
+                           rv, err ? err : "(null)");
+    return;
+  }
+  kafel_ctxt_destroy(&ctxt);
+}
+
+TEST_CASE(broken_error_buffer_boundary) {
+  for (size_t id_len = 80; id_len <= 120; ++id_len) {
+    char id[128];
+    memset(id, 'x', id_len);
+    id[id_len] = '\0';
+
+    char policy_buf[256];
+    snprintf(policy_buf, sizeof(policy_buf), "ALLOW { %s }", id);
+
+    kafel_ctxt_t ctxt = kafel_ctxt_create();
+    kafel_set_input_string(ctxt, policy_buf);
+    struct sock_fprog prog = {0};
+    int rv = kafel_compile(ctxt, &prog);
+    if (prog.filter != NULL) {
+      free(prog.filter);
+    }
+    const char* err = kafel_error_msg(ctxt);
+    if (rv == 0 || err == NULL || strstr(err, id) == NULL) {
+      kafel_ctxt_destroy(&ctxt);
+      test_fail_with_message(
+          "Boundary error message check failed for len=%zu (rv=%d, err=%s)",
+          id_len, rv, err ? err : "(null)");
+      return;
+    }
+    kafel_ctxt_destroy(&ctxt);
+  }
 }
