@@ -234,6 +234,45 @@ TEST_CASE(32bit_args) {
 }
 #endif
 
+TEST_CASE(16bit_args) {
+  // fchmodat `mode` is umode_t (16-bit); upper bits are ignored by the kernel
+  TEST_POLICY(
+      "ALLOW { exit }\n"
+      "ERRNO(1) { fchmodat { mode == 0755 } }\n"
+      "DEFAULT KILL");
+  TEST_POLICY_ALLOWS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 00755),
+      SYSCALL_ERRNO_SPEC(1));
+  TEST_POLICY_ALLOWS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 0x101ed),
+      SYSCALL_ERRNO_SPEC(1));
+  TEST_POLICY_ALLOWS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 0x1000001ed),
+      SYSCALL_ERRNO_SPEC(1));
+  TEST_POLICY_BLOCKS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 0x101ee));
+
+  // Inequality on 16-bit argument should also mask upper bits
+  TEST_POLICY(
+      "ALLOW { exit }\n"
+      "ERRNO(1) { fchmodat { mode <= 0777 } }\n"
+      "DEFAULT KILL");
+  TEST_POLICY_ALLOWS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 0x101ed),
+      SYSCALL_ERRNO_SPEC(1));
+
+  // Explicit >16-bit constant preserves full-width comparison (like 32bit_args)
+  TEST_POLICY(
+      "ALLOW { exit }\n"
+      "ERRNO(1) { fchmodat { mode == 0x101ed } }\n"
+      "DEFAULT KILL");
+  TEST_POLICY_BLOCKS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 00755));
+  TEST_POLICY_ALLOWS_SYSCALL(
+      SYSCALL_SPEC3(__NR_fchmodat, AT_FDCWD, 0, 0x101ed),
+      SYSCALL_ERRNO_SPEC(1));
+}
+
 TEST_CASE(long_constants_eq) {
   TEST_POLICY("ALLOW { fcntl { 0x100001234 == 0x1234 }, exit } DEFAULT KILL");
   TEST_POLICY_BLOCKS_SYSCALL(SYSCALL_SPEC3(__NR_fcntl, 0, F_GETFD, 0));
