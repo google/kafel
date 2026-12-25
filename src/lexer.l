@@ -102,9 +102,18 @@ bool whitespace = false;
 
 ([0])|(-?[1-9][0-9]*) {
         errno = 0;
-        unsigned long long val = strtoull(yytext, NULL, 10);
-        if (errno == ERANGE) {
-          emit_error("number `%s' out of range", yytext);
+        unsigned long long val;
+        if (yytext[0] == '-') {
+          long long sval = strtoll(yytext, NULL, 10);
+          if (errno == ERANGE) {
+            emit_error("number `%s' out of range", yytext);
+          }
+          val = (unsigned long long)sval;
+        } else {
+          val = strtoull(yytext, NULL, 10);
+          if (errno == ERANGE) {
+            emit_error("number `%s' out of range", yytext);
+          }
         }
         yylval->number = val;
         return NUMBER;
@@ -194,11 +203,7 @@ bool whitespace = false;
     }
 
 <<EOF>>   {
-        if (pop_include(yyscanner)) {
-            BEGIN(include);
-        } else {
-            emit_error("unterminated comment");
-        }
+        emit_error("unterminated comment");
     }
 }
 

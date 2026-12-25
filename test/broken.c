@@ -122,6 +122,21 @@ TEST_CASE(broken_unterminated_comment) {
   TEST_COMPILE_ERROR("POLICY empty {} USE empty DEFAULT KILL /* oops ");
 }
 
+TEST_CASE(broken_negative_number_out_of_range) {
+  TEST_COMPILE_ERROR(
+      "ALLOW { SYSCALL[1](a) { a == -9223372036854775809 } } DEFAULT KILL");
+  TEST_COMPILE_ERROR(
+      "ALLOW { SYSCALL[1](a) { a == -18446744073709551615 } } DEFAULT KILL");
+  TEST_POLICY(
+      "ALLOW { exit }\n"
+      "ERRNO(1) { SYSCALL[1](a) { a == -9223372036854775808 } }\n"
+      "DEFAULT KILL");
+  TEST_POLICY(
+      "ALLOW { exit }\n"
+      "ERRNO(1) { SYSCALL[1](a) { a == -1 } }\n"
+      "DEFAULT KILL");
+}
+
 TEST_CASE(broken_stack_overflow) {
   TEST_COMPILE_ERROR(
       "POLICY stackoverflow {\n"
