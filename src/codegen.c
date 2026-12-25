@@ -394,11 +394,14 @@ static bool should_use_stack(struct expr_tree *left) {
 }
 
 static int generate_load(struct codegen_ctxt *ctxt, struct expr_tree *expr,
-                         int word, size_t stack_ptr) {
+                         int word, size_t stack_ptr, bool mask16) {
   ASSERT(ctxt != NULL);
   ASSERT(expr != NULL);
 
   if (expr->type == EXPR_VAR) {
+    if (mask16 && word == LOW_WORD && expr->size == 2) {
+      ADD_INSTR(BPF_STMT(BPF_ALU | BPF_AND | BPF_K, UINT16_MAX));
+    }
     return ADD_INSTR(BPF_LOAD_ARG_WORD(expr->var, word));
   }
 
@@ -432,22 +435,22 @@ static int generate_load(struct codegen_ctxt *ctxt, struct expr_tree *expr,
         if (value_of(right, word) != identity_element) {
           ADD_INSTR(BPF_STMT(BPF_ALU | op | BPF_K, value_of(right, word)));
         }
-        return generate_load(ctxt, left, word, stack_ptr);
+        return generate_load(ctxt, left, word, stack_ptr, mask16);
       }
       bool use_stack = should_use_stack(left);
       ADD_INSTR(BPF_STMT(BPF_ALU | op | BPF_X, 0));
       if (use_stack) {
         ADD_INSTR(BPF_STMT(BPF_LDX | BPF_MEM, stack_ptr));
-        generate_load(ctxt, left, word, stack_ptr + 1);
+        generate_load(ctxt, left, word, stack_ptr + 1, mask16);
         if (stack_ptr > ctxt->max_stack_ptr) {
           ctxt->max_stack_ptr = stack_ptr;
         }
         ADD_INSTR(BPF_STMT(BPF_ST, stack_ptr));
       } else {
-        generate_load(ctxt, left, word, stack_ptr);
+        generate_load(ctxt, left, word, stack_ptr, mask16);
         ADD_INSTR(BPF_STMT(BPF_MISC | BPF_TAX, 0));
       }
-      return generate_load(ctxt, right, word, stack_ptr);
+      return generate_load(ctxt, right, word, stack_ptr, mask16);
     default:
       ASSERT(0);  // should not happen
   }
@@ -489,6 +492,31 @@ static bool evaluate_jump(__u32 type, uint32_t left, uint32_t right) {
   }
 }
 
+static bool has_16bit_var(const struct expr_tree *expr) {
+  if (expr->type >= EXPR_BINARY_MIN && expr->type <= EXPR_BINARY_MAX) {
+    return has_16bit_var(expr->left) || has_16bit_var(expr->right);
+  }
+  return expr->type == EXPR_VAR && expr->size == 2;
+}
+
+static bool has_wide_operand(const struct expr_tree *expr) {
+  if (expr->type >= EXPR_BINARY_MIN && expr->type <= EXPR_BINARY_MAX) {
+    return has_wide_operand(expr->left) || has_wide_operand(expr->right);
+  }
+  switch (expr->type) {
+    case EXPR_NUMBER:
+      return expr->number > UINT16_MAX;
+    case EXPR_VAR:
+      return expr->size > 2;
+    default:
+      ASSERT(0);  // should not happen
+  }
+}
+
+static bool should_mask_16bit(const struct expr_tree *expr) {
+  return has_16bit_var(expr) && !has_wide_operand(expr);
+}
+
 static int generate_cmp32(struct codegen_ctxt *ctxt, __u32 type,
                           struct expr_tree *expr, int tloc, int floc, int word,
                           int load) {
@@ -496,6 +524,7 @@ static int generate_cmp32(struct codegen_ctxt *ctxt, __u32 type,
   ASSERT(expr != NULL);
 
   int next, begin = CURRENT_LOC;
+  bool mask16 = (word == LOW_WORD) && should_mask_16bit(expr);
   struct expr_tree *left = expr->left;
   struct expr_tree *right = expr->right;
 
@@ -536,7 +565,7 @@ static int generate_cmp32(struct codegen_ctxt *ctxt, __u32 type,
   if (is_const_value(right, word)) {
     next = ADD_JUMP_K(type, value_of(right, word), tloc, floc);
     if (load == ALWAYS || (load != NEVER && next > begin)) {
-      begin = next = generate_load(ctxt, left, word, 0);
+      begin = next = generate_load(ctxt, left, word, 0, mask16);
     }
   } else {
     next = ADD_JUMP_X(type, tloc, floc);
@@ -544,13 +573,13 @@ static int generate_cmp32(struct codegen_ctxt *ctxt, __u32 type,
       bool use_stack = should_use_stack(left);
       if (use_stack) {
         ADD_INSTR(BPF_STMT(BPF_LDX | BPF_MEM, 0));
-        generate_load(ctxt, left, word, 1);
+        generate_load(ctxt, left, word, 1, mask16);
         ADD_INSTR(BPF_STMT(BPF_ST, 0));
       } else {
-        generate_load(ctxt, left, word, 0);
+        generate_load(ctxt, left, word, 0, mask16);
         ADD_INSTR(BPF_STMT(BPF_MISC | BPF_TAX, 0));
       }
-      begin = next = generate_load(ctxt, right, word, 0);
+      begin = next = generate_load(ctxt, right, word, 0, mask16);
     }
   }
 
