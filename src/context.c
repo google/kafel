@@ -113,7 +113,7 @@ void mark_all_policies_unused(struct kafel_ctxt* ctxt) {
 
 static int grow_errors_buffer(struct kafel_ctxt* ctxt, size_t min_growth) {
   size_t oldcapacity = ctxt->errors.capacity;
-  if (min_growth > 0 && ctxt->errors.len <= SIZE_MAX - min_growth) {
+  if (min_growth > SIZE_MAX - ctxt->errors.len) {
     return -1;  // overflow
   }
   size_t mincapacity = ctxt->errors.len + min_growth;
@@ -148,6 +148,7 @@ int append_error(struct kafel_ctxt* ctxt, const char* fmt, ...) {
     if (ctxt->errors.data == NULL) {
       return -1;  // OOM
     }
+    ctxt->errors.data[0] = '\0';
     ctxt->errors.capacity = newcapacity;
   }
 
@@ -164,13 +165,14 @@ int append_error(struct kafel_ctxt* ctxt, const char* fmt, ...) {
     }
     if (((size_t)n) < space) {
       ctxt->errors.len += n;
-      if (grow_errors_buffer(ctxt, 1) == 0) {
+      if (grow_errors_buffer(ctxt, 2) == 0) {
         ctxt->errors.data[ctxt->errors.len++] = '\n';
       }
       ctxt->errors.data[ctxt->errors.len] = '\0';
       return 0;
     }
-    if (grow_errors_buffer(ctxt, n) != 0) {
+    if ((size_t)n > SIZE_MAX - 2 ||
+        grow_errors_buffer(ctxt, (size_t)n + 2) != 0) {
       return -1;
     }
   }
