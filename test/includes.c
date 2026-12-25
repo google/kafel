@@ -95,3 +95,12 @@ TEST_CASE(infinite_recursion_includes) {
       "#include \"includes_short_loop.policy\";"
       "POLICY empty {} USE empty DEFAULT KILL");
 }
+
+TEST_CASE(unterminated_comment_in_include) {
+  TEST_COMPILE_ERROR(
+      "#include \"unterminated_comment.policy\"\n"
+      "DEFAULT ALLOW\n");
+  TEST_COMPILE_ERROR(
+      "#include \"unterminated_comment.policy\";\n"
+      "DEFAULT ALLOW\n");
+}

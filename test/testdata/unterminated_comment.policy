@@ -1,0 +1,2 @@
+ALLOW { read } /* unterminated comment
+KILL { execve }
